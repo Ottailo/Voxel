@@ -1,0 +1,12 @@
+{
+  "name": "ottailo-voxel",
+  "version": "1.0.0",
+  "description": "GLSL/Three.js shader linter and WebGL scene-budget verifier",
+  "type": "module",
+  "bin": {
+    "voxel": "./bin/voxel.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

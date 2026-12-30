@@ -1,0 +1,41 @@
+{
+  "name": "Voxel",
+  "version": "1.1.0",
+  "description": "GLSL/Three.js shader uniform, determinism & disposal/allocation linter, scene-budget verifier, and post-processing preset generator.",
+  "runtime": "node",
+  "entrypoint": "bin/voxel.mjs",
+  "testCmd": "node --test",
+  "personal_use": true,
+  "pinnedSources": [
+    {
+      "name": "react-three-fiber",
+      "repo": "Repos/react-three-fiber",
+      "sha": "d23a8b4b6415ba8df3516a37d379c076c7963e28",
+      "license": "MIT"
+    },
+    {
+      "name": "drei",
+      "repo": "Repos/drei",
+      "sha": "cde4f6aedb2a8a2cc22ea6b6b5209ce4dca3d823",
+      "license": "MIT"
+    },
+    {
+      "name": "theatre",
+      "repo": "Repos/theatre",
+      "sha": "6ea82b938ea49609489f6377ded693ccc6ee8f5b",
+      "license": "Apache-2.0"
+    },
+    {
+      "name": "gokayfem-glsl-studies",
+      "repo": "Repos/gokayfem-glsl-studies",
+      "sha": "fbd8580b87b6b29578f3a4a0f9249128a7de64c9",
+      "license": "MIT"
+    },
+    {
+      "name": "berkantay-gpucanvas",
+      "repo": "Repos/berkantay-gpucanvas",
+      "sha": "d9edb14dc590fd735297a3b4e77d4660957fa437",
+      "license": "MIT"
+    }
+  ]
+}
