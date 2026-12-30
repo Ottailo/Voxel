@@ -209,14 +209,59 @@ export function lintShaderFile(filePath, content) {
       });
     }
 
-    // Check GPU resource creation without .dispose()
-    const createsResource = /\bnew\s+(?:THREE\.)?(BufferGeometry|BoxGeometry|SphereGeometry|PlaneGeometry|TorusGeometry|InstancedBufferGeometry|ShaderMaterial|RawShaderMaterial|MeshStandardMaterial|MeshPhysicalMaterial|MeshBasicMaterial|PointsMaterial|WebGLRenderTarget|DataTexture|Texture|CanvasTexture|CubeTexture|PMREMGenerator)\b/.test(content);
-    if (createsResource && !/\.dispose\s*\(/.test(content)) {
+    // Check GPU resource creation without .dispose() (per-variable + PMREMGenerator/EffectComposer)
+    const resTypePattern = "(?:BufferGeometry|BoxGeometry|SphereGeometry|PlaneGeometry|TorusGeometry|InstancedBufferGeometry|ShaderMaterial|RawShaderMaterial|MeshStandardMaterial|MeshPhysicalMaterial|MeshBasicMaterial|PointsMaterial|WebGLRenderTarget|DataTexture|Texture|CanvasTexture|CubeTexture|PMREMGenerator|EffectComposer)";
+    const namedResRe = new RegExp(`\\b(?:const|let|var)\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*new\\s+(?:THREE\\.)?${resTypePattern}\\b`, "g");
+    const namedRes = [...content.matchAll(namedResRe)].map((m) => m[1]);
+    if (namedRes.length > 0) {
+      for (const varName of namedRes) {
+        if (!new RegExp(`\\b${varName}\\s*\\.\\s*dispose\\s*\\(`).test(content)) {
+          issues.push({
+            file: filePath,
+            rule: "three-missing-dispose",
+            severity: "error",
+            message: `GPU resource '${varName}' allocated without calling ${varName}.dispose()`,
+          });
+        }
+      }
+    } else if (new RegExp(`\\bnew\\s+(?:THREE\\.)?${resTypePattern}\\b`).test(content) && !/\.dispose\s*\(/.test(content)) {
       issues.push({
         file: filePath,
         rule: "three-missing-dispose",
         severity: "error",
         message: "Allocates GPU resource (Geometry/Material/RenderTarget/Texture) without calling .dispose()",
+      });
+    }
+
+    // Three.js PBR material physics contracts (img2threejs material_physics.py)
+    if (/\bMeshPhysicalMaterial\b/.test(content)) {
+      const sheenM = content.match(/\bsheen\s*:\s*([\d.]+)/);
+      if (sheenM && Number(sheenM[1]) > 0 && !/\bsheenColor\b/.test(content)) {
+        issues.push({
+          file: filePath,
+          rule: "pbr-sheen-no-color",
+          severity: "error",
+          message: "MeshPhysicalMaterial sets sheen > 0 without non-black sheenColor (silent no-op in Three.js)",
+        });
+      }
+      const ccM = content.match(/\bclearcoatRoughness\s*:\s*([\d.]+)/);
+      if (ccM && Number(ccM[1]) < 0.0525) {
+        issues.push({
+          file: filePath,
+          rule: "pbr-clearcoat-clamped",
+          severity: "warn",
+          message: `clearcoatRoughness ${ccM[1]} is clamped to >= 0.0525 by Three.js shader`,
+        });
+      }
+    }
+
+    // Repeated Mesh inside loop without InstancedMesh/BatchedMesh
+    if (/(?:\bfor\s*\([^)]*\)|\.map\s*\()[\s\S]{0,300}(?:new\s+(?:THREE\.)?Mesh\b|<mesh\b)/.test(content) && !/\b(?:InstancedMesh|BatchedMesh|instancedMesh)\b/.test(content)) {
+      issues.push({
+        file: filePath,
+        rule: "r3f-loop-mesh-uninstanced",
+        severity: "warn",
+        message: "Repeated Mesh inside loop without InstancedMesh/BatchedMesh inflates draw calls",
       });
     }
   }
@@ -264,6 +309,12 @@ export function checkSceneBudget(targetPath, overrides = {}) {
     }
     if (!scene.reducedMotionSupported) {
       issues.push({ rule: "a11y-reduced-motion", severity: "error", message: "Scene config does not declare reducedMotionSupported: true" });
+    }
+    if ((scene.shaderErrors ?? 0) > 0) {
+      issues.push({ rule: "webgl-shader-error", severity: "error", message: `shaderErrors ${scene.shaderErrors} > 0` });
+    }
+    if (scene.contextLost === true) {
+      issues.push({ rule: "webgl-context-lost", severity: "error", message: "WebGL contextLost is true" });
     }
     return { ok: issues.length === 0, budget, issues };
   }
@@ -333,11 +384,79 @@ export function getPostPreset(presetName) {
   return { ok: true, ...preset };
 }
 
+export function auditMeshJson(targetPath) {
+  const mesh = JSON.parse(fs.readFileSync(targetPath, "utf8"));
+  const verts = Array.isArray(mesh.vertices) ? mesh.vertices : [];
+  const indices = Array.isArray(mesh.indices) ? mesh.indices : [];
+  const normals = Array.isArray(mesh.normals) ? mesh.normals : [];
+  const issues = [];
+
+  for (let i = 0; i < verts.length; i++) {
+    if (!Number.isFinite(verts[i])) {
+      issues.push({ rule: "mesh-non-finite-vertex", severity: "error", message: `Non-finite vertex coordinate at index ${i}` });
+      break;
+    }
+  }
+
+  let degenerateTriangles = 0;
+  let flippedTriangles = 0;
+  const edgeCounts = new Map();
+  const triCount = Math.floor(indices.length / 3);
+  const keyOf = (idx) => {
+    const o = idx * 3;
+    return `${Math.round((verts[o] || 0) * 1e6)}:${Math.round((verts[o + 1] || 0) * 1e6)}:${Math.round((verts[o + 2] || 0) * 1e6)}`;
+  };
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = indices[t * 3], i1 = indices[t * 3 + 1], i2 = indices[t * 3 + 2];
+    const ax = verts[i0 * 3], ay = verts[i0 * 3 + 1], az = verts[i0 * 3 + 2];
+    const bx = verts[i1 * 3], by = verts[i1 * 3 + 1], bz = verts[i1 * 3 + 2];
+    const cx = verts[i2 * 3], cy = verts[i2 * 3 + 1], cz = verts[i2 * 3 + 2];
+    const abx = bx - ax, aby = by - ay, abz = bz - az;
+    const acx = cx - ax, acy = cy - ay, acz = cz - az;
+    const fx = aby * acz - abz * acy, fy = abz * acx - abx * acz, fz = abx * acy - aby * acx;
+    const area2 = Math.hypot(fx, fy, fz);
+    if (area2 < 1e-12) {
+      degenerateTriangles++;
+    } else if (normals.length >= verts.length) {
+      const nx = (normals[i0 * 3] + normals[i1 * 3] + normals[i2 * 3]) / 3;
+      const ny = (normals[i0 * 3 + 1] + normals[i1 * 3 + 1] + normals[i2 * 3 + 1]) / 3;
+      const nz = (normals[i0 * 3 + 2] + normals[i1 * 3 + 2] + normals[i2 * 3 + 2]) / 3;
+      if (fx * nx + fy * ny + fz * nz < 0) flippedTriangles++;
+    }
+    const ks = [keyOf(i0), keyOf(i1), keyOf(i2)];
+    for (const [u, v] of [[ks[0], ks[1]], [ks[1], ks[2]], [ks[2], ks[0]]]) {
+      const ek = u < v ? `${u}|${v}` : `${v}|${u}`;
+      edgeCounts.set(ek, (edgeCounts.get(ek) || 0) + 1);
+    }
+  }
+
+  let boundaryEdges = 0;
+  let nonManifoldEdges = 0;
+  for (const cnt of edgeCounts.values()) {
+    if (cnt === 1) boundaryEdges++;
+    else if (cnt > 2) nonManifoldEdges++;
+  }
+  if (degenerateTriangles > 0) issues.push({ rule: "mesh-degenerate-triangles", severity: "error", message: `${degenerateTriangles} zero-area triangle(s)` });
+  if (flippedTriangles > 0) issues.push({ rule: "mesh-flipped-normals", severity: "error", message: `${flippedTriangles} triangle(s) with flipped winding vs vertex normals` });
+  if (nonManifoldEdges > 0) issues.push({ rule: "mesh-non-manifold", severity: "error", message: `${nonManifoldEdges} non-manifold edge(s) (>2 faces)` });
+
+  return {
+    ok: issues.filter((i) => i.severity === "error").length === 0,
+    triangles: triCount,
+    boundaryEdges,
+    nonManifoldEdges,
+    degenerateTriangles,
+    flippedTriangles,
+    issues,
+  };
+}
+
 export function listCapabilities() {
   return {
     name: "Voxel",
     version: "1.1.0",
-    commands: ["list", "shader-lint", "scene-budget", "post-preset"],
+    commands: ["list", "shader-lint", "scene-budget", "mesh-audit", "post-preset"],
     presets: Object.keys(POST_PRESETS),
     defaultBudget: DEFAULT_BUDGET,
   };
@@ -362,6 +481,16 @@ export function main(argv = process.argv.slice(2)) {
   if (cmd === "scene-budget") {
     const target = rest[0] || ".";
     const res = checkSceneBudget(path.resolve(target));
+    console.log(JSON.stringify(res, null, 2));
+    return res.ok ? 0 : 1;
+  }
+  if (cmd === "mesh-audit") {
+    const target = rest[0];
+    if (!target) {
+      console.error("Usage: voxel mesh-audit <mesh.json>");
+      return 2;
+    }
+    const res = auditMeshJson(path.resolve(target));
     console.log(JSON.stringify(res, null, 2));
     return res.ok ? 0 : 1;
   }

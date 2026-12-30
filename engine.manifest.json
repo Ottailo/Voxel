@@ -10,7 +10,7 @@
     {
       "name": "react-three-fiber",
       "repo": "Repos/react-three-fiber",
-      "sha": "d23a8b4b6415ba8df3516a37d379c076c7963e28",
+      "sha": "d23a8b4b6415ba8df3516a37d379c076c5343e28",
       "license": "MIT"
     },
     {
@@ -36,6 +36,12 @@
       "repo": "Repos/berkantay-gpucanvas",
       "sha": "d9edb14dc590fd735297a3b4e77d4660957fa437",
       "license": "MIT"
+    },
+    {
+      "name": "img2threejs-img2threejs",
+      "repo": "Repos/img2threejs-img2threejs",
+      "sha": "d4a67955a83f4b8c9a2a4da02fe9443f13c560e4",
+      "license": "Apache-2.0"
     }
   ]
 }
