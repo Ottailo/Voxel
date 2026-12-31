@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { listCapabilities, lintShaderFile, checkSceneBudget, runShaderLint, auditMeshJson, getPostPreset, main as voxelMain } from "../bin/voxel.mjs";
 
@@ -117,6 +119,16 @@ test("getPostPreset and CLI post-preset return valid Three.js configs and reject
   const invalid = getPostPreset("unknown-preset");
   assert.equal(invalid.ok, false);
   assert.equal(voxelMain(["post-preset", "--preset", "unknown-preset"]), 2);
+});
+
+test("setup/install.mjs --check --json reports Voxel profiles", () => {
+  const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const out = execFileSync(process.execPath, [path.join(rootDir, "setup", "install.mjs"), "--check", "--json"], {
+    encoding: "utf8",
+  });
+  const payload = JSON.parse(out);
+  assert.equal(payload.studio, "Voxel");
+  assert.ok(payload.profiles.includes("core"));
 });
 
 test("per-variable dispose, PBR sheen/clearcoat rules, and mesh-audit topology checks", () => {

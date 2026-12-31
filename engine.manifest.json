@@ -1,7 +1,9 @@
 {
   "name": "Voxel",
-  "version": "1.1.0",
-  "description": "GLSL/Three.js shader uniform, determinism & disposal/allocation linter, scene-budget verifier, and post-processing preset generator.",
+  "version": "2.0.0",
+  "studioTier": "build",
+  "maxSourceFiles": 45,
+  "description": "3D, WebGL, GLSL shader, Blender MCP, CAD/trimesh, and Gaussian Splatting studio with deterministic shader/disposal/PBR linting and draw-call budget verification.",
   "runtime": "node",
   "entrypoint": "bin/voxel.mjs",
   "testCmd": "node --test",
@@ -42,6 +44,12 @@
       "repo": "Repos/img2threejs-img2threejs",
       "sha": "d4a67955a83f4b8c9a2a4da02fe9443f13c560e4",
       "license": "Apache-2.0"
+    },
+    {
+      "name": "gmidave-ai-motion-studio",
+      "repo": "Repos/gmidave-ai-motion-studio",
+      "sha": "713d7abe76ff566b5427765aaaa4c214c10ee9be",
+      "license": "MIT"
     }
   ]
 }

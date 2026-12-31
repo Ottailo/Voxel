@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Voxel Studio — Three.js PBR Turntable</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #07090f; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.172.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.172.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07090f);
+    scene.fog = new THREE.FogExp2(0x07090f, 0.08);
+
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(0, 1.4, 5.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const keyLight = new THREE.DirectionalLight(0x7dd3fc, 3.0);
+    keyLight.position.set(4, 5, 4);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xa855f7, 2.2);
+    rimLight.position.set(-5, 3, -3);
+    scene.add(rimLight);
+
+    scene.add(new THREE.HemisphereLight(0xe2e8f0, 0x0f172a, 0.7));
+
+    const geo = new THREE.TorusKnotGeometry(1.15, 0.36, 220, 36);
+    const mat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.85, roughness: 0.18 });
+    const mesh = new THREE.Mesh(geo, mat);
+    scene.add(mesh);
+
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const t = clock.getElapsedTime();
+      mesh.rotation.y = t * 0.45;
+      controls.update();
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener("beforeunload", () => {
+      geo.dispose();
+      mat.dispose();
+      renderer.dispose();
+    });
+  </script>
+</body>
+</html>

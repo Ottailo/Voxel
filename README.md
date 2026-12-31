@@ -1,22 +1,30 @@
 # Voxel
 
-WebGL, Three.js, and GLSL shader discipline and scene-budget verification CLI.
+3D, WebGL, GLSL shader, Blender MCP, CAD/trimesh, and Gaussian Splatting studio — wired with deterministic shader, disposal, and draw-call budget gates (`bin/voxel.mjs`).
 
-## What It Does
-
-* `shader-lint`: Scans GLSL shaders and Three.js/R3F code for missing fragment precision qualifiers, undeclared `uTime` uniforms, non-deterministic `Math.random()` or `Date.now()` calls inside render loops, per-variable `.dispose()` cleanup, PBR `sheen`/`clearcoatRoughness` traps, uninstanced loop meshes, and per-frame object allocations.
-* `scene-budget`: Checks draw-call limits, geometry complexity, `shaderErrors`/`contextLost`, and `prefers-reduced-motion` handling.
-* `mesh-audit`: Verifies `{ vertices, indices, normals }` JSON meshes for non-finite coordinates, degenerate triangles, flipped normal winding, and non-manifold/boundary edges.
-* `post-preset`: Outputs calibrated Three.js post-processing and tone-mapping presets (`volumetric-cinema`, `technical-cad`, `mobile-60fps`).
-
-## Usage
+## Quickstart
 
 ```bash
-node bin/voxel.mjs list
-node bin/voxel.mjs shader-lint ./src
-node bin/voxel.mjs scene-budget ./src
-node bin/voxel.mjs post-preset --preset volumetric-cinema
+node setup/install.mjs --check
+node setup/install.mjs core
 ```
+
+## Install Profiles
+
+| Profile | What it configures / installs | Hardware |
+| --- | --- | --- |
+| `core` | Three.js, R3F, drei, Theatre.js readiness | CPU / Browser GPU |
+| `blender` | `mcp-for-blender` + Blender check | CPU / GPU |
+| `cad` | `trimesh`, `open3d`, CadQuery notes | CPU |
+| `ai-3d` | `gsplat`, `nerfstudio`, TRELLIS/TripoSR/InstantMesh notes | NVIDIA CUDA |
+| `all` | Runs `core`, `blender`, `cad`, `ai-3d` | CPU + GPU |
+
+## Deterministic Gates
+
+* `shader-lint`: Checks GLSL `uTime` declaration, bans `Math.random()`/`.clone()` in render loops, and verifies `.dispose()`.
+* `scene-budget`: Enforces draw-call caps, DPR clamp, and reduced-motion support.
+* `post-preset`: Emits validated `ACESFilmicToneMapping` + fog/post configurations.
+* `pipelines/inspect_glb.mjs`: Pure-Node GLB binary header & JSON chunk inspector.
 
 ## Tests
 
